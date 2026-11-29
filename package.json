@@ -7,7 +7,7 @@
     "start": "node server.js",
     "bundle": "esbuild client/blob-upload.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/vendor/blob-upload.js",
     "dev": "node --env-file=.env.local server.js",
-    "test": "node --test test/server.test.js"
+    "test": "node --test test/server.test.js test/presence.test.js"
   },
   "keywords": [],
   "author": "",

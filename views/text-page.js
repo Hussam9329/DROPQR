@@ -114,6 +114,7 @@ module.exports = function textPage({ mode, code }) {
     </section>${mode === 'open' ? '' : '\n    <section id="recent" class="recent-links" hidden></section>'}
     <a class="back" href="/">DropQR</a>
   </main>
+  <script src="/presence.js"></script>
   <script src="/recent-links.js"></script>
   <script src="/text.js"></script>
 </body>

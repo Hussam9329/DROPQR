@@ -1,4 +1,4 @@
-const state = { files: [], expiry: '1h', downloads: 4, maxBytes: Infinity, maxFiles: 20, current: null, timer: null, upload: null };
+const state = { files: [], expiry: '1h', downloads: 4, maxBytes: Infinity, maxFiles: 20, current: null, timer: null, stopStats: null, upload: null };
 
 // The last time and download choices are remembered on this device.
 const PREFS_KEY = 'dropqr:prefs';
@@ -348,7 +348,8 @@ function showResult(data) {
   tick();
   clearInterval(state.timer);
   state.timer = setInterval(tick, 1000);
-  pollStats();
+  state.stopStats?.();
+  state.stopStats = Presence.every(STATS_EVERY_MS, pollStats);
 }
 
 // WhatsApp, Telegram and email work everywhere; "More…" opens the phone's own share menu.
@@ -366,13 +367,18 @@ function tick() {
   $('#r-expires').textContent = formatLeft(state.current.expiresAt - nowMs());
 }
 
-// Refresh the download count every few seconds while the result is open.
+// Downloads left, refreshed while the result is open. A download is a person
+// opening the link, so 15 seconds is soon enough to see it; the countdown runs
+// on the local clock and needs no request. Nothing is asked while the person
+// is away (presence.js); on return it refreshes at once.
+const STATS_EVERY_MS = 15000;
+
 async function pollStats() {
   const cur = state.current;
-  if (!cur) return;
+  if (!cur) return false;
   try {
     const r = await fetch(`/api/files/${cur.id}`);
-    if (state.current !== cur) return;
+    if (state.current !== cur) return false;
     if (r.ok) {
       const m = await r.json();
       syncClock(m);
@@ -381,10 +387,9 @@ async function pollStats() {
       $('#r-left').textContent = t('expiredLeft');
       $('#r-expires').textContent = t('expired');
       clearInterval(state.timer);
-      return;
+      return false;
     }
   } catch {}
-  setTimeout(pollStats, 4000);
 }
 
 async function copyText(text) {
@@ -413,6 +418,7 @@ $('#again').onclick = reset;
 function reset() {
   state.current = null;
   clearInterval(state.timer);
+  state.stopStats?.();
   $('#result').classList.remove('show');
   $('#form').style.display = '';
   state.files = [];

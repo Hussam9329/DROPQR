@@ -182,8 +182,7 @@
     }
 
     const refresh = () => { for (const row of rows.values()) row.check(); };
-    setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    Presence.every(REFRESH_MS, refresh); // paused while the person is away
     render();
 
     return {

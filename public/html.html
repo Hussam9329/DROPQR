@@ -20,7 +20,7 @@
 <div id="busy" class="upload-state" role="status" hidden><span class="spinner"></span><strong>جاري رفع الملف…</strong><span id="uploadName" class="upload-name" dir="auto"></span><div id="progress" class="progress" role="progressbar" aria-label="تقدم الرفع" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="bar"></span></div></div>
 <div id="result" class="result" aria-live="polite" hidden><div class="ready"><span>✓</span><strong>رابطك جاهز</strong></div><div id="name" class="file-row" dir="auto"></div><div id="expires" class="expires" hidden></div><input id="url" class="url-field" readonly dir="ltr" aria-label="رابط الملف"><div class="actions"><button id="copy" type="button" class="primary">نسخ الرابط</button><a id="open" class="secondary" target="_blank" rel="noopener noreferrer">فتح ↗</a></div><button id="another" class="another" type="button">رفع ملف آخر</button></div>
 <div id="error" class="error" role="alert" hidden></div><button id="retry" class="retry" type="button" hidden>إعادة المحاولة</button>
-</section><section id="recent" class="recent-links" hidden></section></main><script src="/vendor/blob-upload.js"></script><script src="/recent-links.js"></script><script>
+</section><section id="recent" class="recent-links" hidden></section></main><script src="/vendor/blob-upload.js"></script><script src="/presence.js"></script><script src="/recent-links.js"></script><script>
 (() => {
   // Same flow as before, on DropQR: reserve the page, upload the file straight
   // to storage (with progress), then confirm it. A retry reuses the same upload id.
