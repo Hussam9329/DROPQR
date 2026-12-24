@@ -1,5 +1,5 @@
-// The receiving screen: shows a QR, waits, and downloads whatever is sent to it.
-// Nothing has to be pressed here. The QR changes every few minutes and after each file.
+// The receiving screen: shows a QR, waits, and opens the download page of the
+// file sent to it. Downloading is up to the person here. The QR changes every few minutes.
 document.title = `${t('receiveTitle')} — DropQR`;
 
 const POLL_MS = 3000;
@@ -28,59 +28,18 @@ function setStatus(key, off = false) {
   $('#qr').classList.toggle('off', off);
 }
 
-// Asks for the links again on every press; the server counts it as one download.
-async function pickUp(session) {
-  const data = await post(`/api/receives/${session.id}/claim`, { token: session.token });
-  saveAll(data.urls);
-  return data;
-}
-
-function showReceived(session, files) {
-  const many = files.length > 1;
-  const row = document.createElement('div');
-  row.className = 'dl-file';
-  row.innerHTML = `
-    <div class="ficon"></div>
-    <div class="meta"><div class="n fname" dir="ltr"></div><div class="s"></div></div>
-    <button class="btn btn-ghost" type="button"></button>`;
-  row.querySelector('.ficon').textContent = many ? files.length : extOf(files[0].name).slice(0, 4);
-  row.querySelector('.n').textContent = many ? t('moreFiles', { name: files[0].name, n: files.length - 1 }) : files[0].name;
-  row.querySelector('.s').textContent = formatBytes(files.reduce((sum, f) => sum + f.size, 0));
-  const btn = row.querySelector('button');
-  btn.textContent = t('downloadOne');
-  btn.onclick = async () => {
-    btn.disabled = true;
-    await pickUp(session).catch((err) => toast(err.status === 404 ? t('err_expired') : err.message));
-    btn.disabled = false;
-  };
-  $('#received-list').prepend(row);
-  $('#received').hidden = false;
-
-  const risky = [...new Set(files.map((f) => extOf(f.name).toLowerCase()).filter((e) => RISKY.has(e)))];
-  $('#risky').hidden = !risky.length;
-  if (risky.length) $('#risky').textContent = t('riskyFile', { ext: `\u2066${risky.map((e) => `.${e}`).join(' ')}\u2069` });
-}
-
 async function check() {
   try {
     if (sessions.length) {
       const { sessions: states } = await post('/api/receives/poll', { sessions: sessions.map(({ id, token }) => ({ id, token })) });
-      for (const { id, state } of states) {
-        const session = sessions.find((s) => s.id === id);
-        if (state === 'sent') {
-          try {
-            showReceived(session, (await pickUp(session)).files);
-          } catch (err) {
-            // Used up or removed meanwhile: say so and move on. Anything else is tried again.
-            if (![404, 410].includes(err.status)) throw err;
-            toast(err.message);
-          }
-        }
-        if (state !== 'waiting') {
-          if (session === sessions[0]) rotateAt = 0;
-          sessions = sessions.filter((s) => s !== session);
-        }
+      const sent = states.find((s) => s.state === 'sent');
+      if (sent) {
+        location.href = `/f/${sent.fileId}`;
+        return false; // this page is done
       }
+      const gone = states.filter((s) => s.state === 'gone').map((s) => s.id);
+      if (gone.includes(sessions[0].id)) rotateAt = 0;
+      sessions = sessions.filter((s) => !gone.includes(s.id));
     }
     if (Date.now() >= rotateAt) await newCode();
     setStatus('receiveWaiting');
@@ -94,3 +53,5 @@ async function check() {
 setInterval(() => { if (Presence.isAway()) setStatus('receivePaused', true); }, 1000);
 Presence.every(POLL_MS, check);
 check();
+// Back from the download page: the browser may show this page as it was left, with a used code.
+window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });

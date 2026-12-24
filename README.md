@@ -34,13 +34,13 @@ With "delete after opening", the right password starts a 60-second window at mos
 
 ## Send to a receiving screen (`/receive.html`)
 
-Gets a file that is already on DropQR onto another computer without typing or signing in there.
+Opens a file's download page on another computer without typing a link or signing in there. Only the link moves; the person at that computer decides whether to download.
 
-1. The receiving computer opens **Receive** and shows a QR + short code (`POST /api/receives`, table `receives`). The code changes every 3 minutes, works for 5, and takes one file.
-2. After an upload, the result card has a second QR, **Send to another device**. It opens `/send.html?f=<id>` on the phone, which scans the receiving QR with the camera (`public/vendor/jsqr.js`) and calls `POST /api/files/:id/send`. A protected file asks for its password on the phone.
-3. The receiving page asks `POST /api/receives/poll` every 3 seconds (paused while nobody is there, see `presence.js`), then `POST /api/receives/:id/claim` uses one download and the file saves by itself. Claiming again within 15 minutes is the same download.
+1. The receiving computer opens **Receive** and shows a QR + short code (`POST /api/receives`, table `receives`). The code changes every 3 minutes, works for 5, and takes one link.
+2. After an upload, the result card has a second QR, **Send to another device**. It opens `/send.html?f=<id>` on the phone, which scans the receiving QR with the camera (`public/vendor/jsqr.js`) and calls `POST /api/files/:id/send`.
+3. The receiving page asks `POST /api/receives/poll` every 3 seconds (paused while nobody is there, see `presence.js`) and opens `/f/<id>` when a link arrives. Sending uses no download, and a protected file asks for its password there as usual.
 
-The screen's token never leaves it, so whoever scans its QR can send a file but can't pick one up.
+The screen's token never leaves it, so whoever scans its QR can send a link but can't see what was sent.
 
 ## Your recent links
 

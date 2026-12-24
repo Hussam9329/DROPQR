@@ -349,7 +349,6 @@ footer .legal { margin-top: 6px; }
 .qr-choice { margin-bottom: 16px; }
 .send-note { margin: 0 0 16px; }
 .send-note a { display: inline-block; font-weight: 600; }
-.received { margin-bottom: 24px; }
 .receive-qr { max-width: 280px; min-height: 280px; margin: 0 auto; }
 .receive-qr.off { opacity: .12; }
 .receive-label { margin: 18px 0 4px; color: var(--muted); font-size: 14px; }

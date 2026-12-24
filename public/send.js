@@ -1,5 +1,5 @@
 // The phone's side of "send to another device". Opened by a file's send QR
-// (?f=<file>): scans the QR on the receiving screen and sends the file to it.
+// (?f=<file>): scans the QR on the receiving screen, which then opens the file's download page.
 // Opened by a receiving QR (?to=<code>, scanned with the phone's own camera):
 // uses the file this phone opened last, with the code already filled in.
 document.title = `${t('sendTitle')} — DropQR`;
@@ -8,7 +8,6 @@ const params = new URLSearchParams(location.search);
 const LAST_FILE_KEY = 'dropqr:sending';
 const LAST_FILE_MS = 15 * 60 * 1000;
 const fileId = params.get('f') || lastFile();
-let password = ''; // kept only in this page, for protected files
 let stream = null;
 let starting = false;
 let sending = false;
@@ -22,7 +21,7 @@ function lastFile() {
 }
 
 function show(name) {
-  for (const id of ['loading', 'locked', 'scan', 'message']) $(`#${id}`).hidden = id !== name;
+  for (const id of ['loading', 'scan', 'message']) $(`#${id}`).hidden = id !== name;
 }
 
 function showMessage(titleKey, textKey, done = false) {
@@ -40,13 +39,12 @@ function goneFor(status) {
   return showMessage('goneExpiredTitle', 'goneExpiredText');
 }
 
-async function post(action, body) {
-  const r = await fetch(`/api/files/${encodeURIComponent(fileId)}/${action}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+async function postCode(code) {
+  const r = await fetch(`/api/files/${encodeURIComponent(fileId)}/send`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: code }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(errorText(data, 'noServer')), { status: r.status, code: data.code });
-  return data;
 }
 
 const fileGone = (err) => ['not_found', 'expired', 'removed'].includes(err.code);
@@ -125,7 +123,7 @@ async function send(code) {
   $('#code-send').disabled = true;
   say('sending');
   try {
-    await post('send', { to: code, password });
+    await postCode(code);
     navigator.vibrate?.(80);
     showMessage('sentTitle', 'sentText', true);
   } catch (err) {
@@ -154,39 +152,20 @@ function openScan() {
 
 function showFile(meta) {
   try { localStorage.setItem(LAST_FILE_KEY, JSON.stringify({ id: fileId, at: Date.now() })); } catch {}
-  const [first] = meta.files;
-  $('#file-name').textContent = meta.files.length > 1 ? t('moreFiles', { name: first.name, n: meta.files.length - 1 }) : first.name;
-  $('#file-size').textContent = formatBytes(meta.size);
+  const { files } = meta; // null for a protected file: its name stays hidden here too
+  if (!files) $('#file-name').textContent = t('protectedTitle');
+  else $('#file-name').textContent = files.length > 1 ? t('moreFiles', { name: files[0].name, n: files.length - 1 }) : files[0].name;
+  $('#file-size').textContent = files ? formatBytes(meta.size) : '';
   $('#code').value = params.get('to') || '';
   openScan();
 }
-
-$('#unlock-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const btn = e.target.querySelector('button');
-  btn.disabled = true;
-  try {
-    const meta = await post('unlock', { password: $('#pw').value });
-    password = $('#pw').value;
-    showFile(meta);
-  } catch (err) {
-    if (fileGone(err)) return goneFor(err.status);
-    toast(err.message);
-    $('#pw').select();
-  } finally {
-    btn.disabled = false;
-  }
-});
 
 (async () => {
   if (!fileId) return showMessage('sendNoFileTitle', 'sendNoFileText');
   try {
     const r = await fetch(`/api/files/${encodeURIComponent(fileId)}`);
     if (!r.ok) return goneFor(r.status);
-    const meta = await r.json();
-    if (!meta.hasPassword) return showFile(meta);
-    show('locked');
-    $('#pw').focus();
+    showFile(await r.json());
   } catch {
     showMessage('goneNetTitle', 'goneNetText');
   }

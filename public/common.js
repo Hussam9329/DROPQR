@@ -36,27 +36,6 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 1800);
 }
 
-// File types that can run programs when opened.
-const RISKY = new Set(['exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'ps1',
-  'hta', 'jar', 'apk', 'xapk', 'lnk', 'reg', 'dll', 'iso', 'img', 'dmg', 'pkg', 'app', 'sh', 'html', 'htm', 'svg', 'xlsm', 'docm']);
-
-// Saves a file without leaving the page; several files go one after another,
-// because browsers ignore downloads started all at the same moment.
-function save(url, i) {
-  setTimeout(() => {
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.src = url;
-    document.body.appendChild(frame);
-    setTimeout(() => frame.remove(), 60 * 1000);
-  }, i * 900);
-}
-
-function saveAll(urls) {
-  if (urls.length === 1) location.href = urls[0].url; // saved as a file; this page stays open
-  else urls.forEach((u, i) => save(u.url, i));
-}
-
 // Server time minus this device's time, so countdowns stay right even if the device clock is off.
 let clockOffset = 0;
 function syncClock(meta) { if (meta && meta.serverNow) clockOffset = meta.serverNow - Date.now(); }
