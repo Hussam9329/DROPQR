@@ -88,6 +88,13 @@ const TEXT_MAX_ITERATIONS = 2000000;
 // No 0, 1, I or O, so a code is easy to read and type.
 const TEXT_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
+// Receive codes: the QR on a receiving screen. The screen shows a new one every
+// few minutes; each works a little longer, so one scanned just before the change still counts.
+const RECEIVE_ROTATE_MS = 3 * 60 * 1000;
+const RECEIVE_TTL_SECONDS = 5 * 60;
+// Once a file is sent, the receiving screen has this long to pick it up.
+const RECEIVE_PICKUP_SECONDS = DOWNLOAD_LINK_MS / 1000;
+
 // ---------- Database (Neon) ----------
 const sql = neon(process.env.DATABASE_URL);
 const query = (text, params = []) => sql.query(text, params);
@@ -171,6 +178,15 @@ function ensureSchema() {
     await query('CREATE INDEX IF NOT EXISTS idx_texts_expires ON texts (expires_at)');
     // Lets the browser that wrote a text delete it early. It can't open the text.
     await query('ALTER TABLE texts ADD COLUMN IF NOT EXISTS delete_token TEXT');
+    // Screens waiting for a file. The token stays on the receiving screen, so
+    // whoever scans its QR can send a file to it but never pick one up.
+    await query(`CREATE TABLE IF NOT EXISTS receives (
+      id          TEXT PRIMARY KEY,
+      token       TEXT NOT NULL,
+      file_id     TEXT REFERENCES files (id) ON DELETE CASCADE,
+      expires_at  TIMESTAMPTZ NOT NULL,
+      claimed_at  TIMESTAMPTZ
+    )`);
   })().catch((err) => { schemaReady = null; throw err; });
   return schemaReady;
 }
@@ -258,15 +274,18 @@ function formatBytes(n) {
   return `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}`;
 }
 
-// The public link plus its QR code (SVG for the page, PNG for saving).
+// The public link plus its QR code (SVG for the page, PNG for saving), and the
+// "send" QR: it opens the page that sends this file to a receiving screen.
 async function shareLink(req, id) {
   const url = `${baseUrlFor(req)}/f/${id}`;
   const qrOpts = { errorCorrectionLevel: 'M', margin: 1, color: { dark: '#0b1020', light: '#ffffff' } };
-  const [qrSvg, qrPng] = await Promise.all([
+  const sendUrl = `${baseUrlFor(req)}/send.html?f=${id}`;
+  const [qrSvg, qrPng, sendQrSvg] = await Promise.all([
     QRCode.toString(url, { ...qrOpts, type: 'svg' }),
     QRCode.toDataURL(url, { ...qrOpts, width: 600 }),
+    QRCode.toString(sendUrl, { ...qrOpts, type: 'svg' }),
   ]);
-  return { url, qrSvg, qrPng };
+  return { url, qrSvg, qrPng, sendUrl, sendQrSvg };
 }
 
 // The QR code for a saved HTML link or secret text.
@@ -354,6 +373,7 @@ async function cleanup() {
   lastCleanup = Date.now();
   await query("DELETE FROM usage_counters WHERE window_start <= now() - interval '1 day'");
   await query('DELETE FROM texts WHERE expires_at <= now()');
+  await query('DELETE FROM receives WHERE expires_at <= now()');
   const pages = await query(`SELECT id, pathname FROM pages
     WHERE (status = 'pending' AND created_at <= now() - make_interval(secs => $1))
        OR (status = 'ready' AND expires_at <= now())
@@ -409,6 +429,9 @@ const reportLimiter = limit('report', 60 * 60, 10);
 const adminLimiter = limit('admin', 15 * 60, 60);
 const textCreateLimiter = limit('text-create', 15 * 60, 30);
 const textOpenLimiter = limit('text-open', 15 * 60, 40);
+const receiveLimiter = limit('receive', 15 * 60, 60);
+const receivePollLimiter = limit('receive-poll', 60, 120);
+const sendLimiter = limit('send', 15 * 60, 40);
 
 function requireAdmin(req, res, next) {
   const secret = process.env.ADMIN_SECRET;
@@ -971,6 +994,83 @@ app.get('/t/:id', (req, res) => {
   const code = textCode(req.params.id);
   sendTextPage(res, 'open', /^[2-9A-HJ-NP-Z]{8}$/.test(code) ? code : '');
 });
+
+// ---------- Send to a receiving screen ----------
+// The receiving screen shows a QR (POST /api/receives) and asks every few
+// seconds whether a file came. A phone that opened a file's "send" QR scans it
+// and points that file at the screen; nothing is uploaded again.
+app.post('/api/receives', receiveLimiter, h(async (req, res) => {
+  const token = newToken();
+  let row;
+  for (let tries = 0; !row && tries < 5; tries++) {
+    [row] = await query(`INSERT INTO receives (id, token, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))
+      ON CONFLICT (id) DO NOTHING RETURNING id`, [newTextCode(), token, RECEIVE_TTL_SECONDS]);
+  }
+  if (!row) throw new Error('could not reserve a receive code');
+  cleanupSoon();
+  const qrSvg = await QRCode.toString(`${baseUrlFor(req)}/send.html?to=${row.id}`,
+    { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#0b1020', light: '#ffffff' } });
+  res.status(201).json({ id: row.id, token, qrSvg, rotateMs: RECEIVE_ROTATE_MS });
+}));
+
+// Body: { sessions: [{ id, token }] }: the code on screen and the one before it.
+app.post('/api/receives/poll', receivePollLimiter, h(async (req, res) => {
+  const asked = (Array.isArray(req.body?.sessions) ? req.body.sessions : []).slice(0, 2)
+    .map((s) => ({ id: String(s?.id || ''), token: String(s?.token || '') }));
+  const rows = await query('SELECT id, token, file_id FROM receives WHERE id = ANY($1) AND expires_at > now()', [asked.map((s) => s.id)]);
+  res.json({
+    sessions: asked.map(({ id, token }) => {
+      const row = rows.find((r) => r.id === id && sameSecret(token, r.token));
+      return { id, state: !row ? 'gone' : row.file_id ? 'sent' : 'waiting' };
+    }),
+  });
+}));
+
+// Picks up a sent file: uses one of its downloads and returns the signed links.
+// Asking again within the pickup time gives the links again without using
+// another download, so an answer lost on the way costs nothing.
+app.post('/api/receives/:id/claim', downloadLimiter, h(async (req, res) => {
+  const [session] = await query('SELECT * FROM receives WHERE id = $1 AND expires_at > now()', [req.params.id]);
+  if (!session?.file_id || !sameSecret(String(req.body?.token || ''), session.token)) {
+    return fail(res, 404, 'receiver_not_found', 'This receive code has expired.');
+  }
+  // One statement, so the download is counted and the claim recorded together.
+  const [row] = session.claimed_at
+    ? await query("SELECT * FROM files WHERE id = $1 AND status = 'ready'", [session.file_id])
+    : await query(`WITH used AS (
+        UPDATE files SET downloads = downloads + 1, last_download_at = now()
+        WHERE id = $2 AND status = 'ready' AND downloads < max_downloads AND expires_at > now()
+        RETURNING *
+      ), claimed AS (
+        UPDATE receives SET claimed_at = now(), expires_at = now() + make_interval(secs => $3)
+        WHERE id = $1 AND EXISTS (SELECT 1 FROM used)
+      )
+      SELECT * FROM used`, [session.id, session.file_id, RECEIVE_PICKUP_SECONDS]);
+  if (!row) return fail(res, 410, 'expired', 'This link has expired.');
+
+  try {
+    const items = await itemsOf(row);
+    const urls = await signedDownloadUrls(items);
+    res.json({ urls, files: items.map((it) => ({ idx: it.idx, name: it.name, size: Number(it.size) })) });
+  } catch (err) {
+    if (!session.claimed_at) {
+      await query('UPDATE files SET downloads = downloads - 1 WHERE id = $1 AND downloads > 0', [row.id]);
+      await query('UPDATE receives SET claimed_at = NULL WHERE id = $1', [session.id]);
+    }
+    throw err;
+  }
+}));
+
+// The phone's side. Body: { to, password? }. Each code takes one file.
+app.post('/api/files/:id/send', sendLimiter, h(async (req, res) => {
+  const file = await activeFile(req, res);
+  if (!file || !(await checkFilePassword(req, res, file))) return;
+  const [sent] = await query(`UPDATE receives SET file_id = $2, expires_at = now() + make_interval(secs => $3)
+    WHERE id = $1 AND file_id IS NULL AND expires_at > now() RETURNING id`,
+  [textCode(req.body?.to), file.id, RECEIVE_PICKUP_SECONDS]);
+  if (!sent) return fail(res, 404, 'receiver_not_found', 'That code has expired or was already used. Scan the new one on the receiving screen.');
+  res.json({ ok: true });
+}));
 
 // Phone "Share to DropQR": the service worker normally answers this itself.
 // Without it (e.g. the very first open) the visitor still lands on the upload page.

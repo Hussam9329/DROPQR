@@ -5,9 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "bundle": "esbuild client/blob-upload.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/vendor/blob-upload.js",
+    "bundle": "esbuild client/blob-upload.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/vendor/blob-upload.js && esbuild client/qr-scan.js --bundle --minify --format=iife --platform=browser --target=es2020 --outfile=public/vendor/jsqr.js",
     "dev": "node --env-file=.env.local server.js",
-    "test": "node --test test/server.test.js test/presence.test.js"
+    "test": "node --test test/server.test.js test/presence.test.js test/receive.test.js"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.15",
-    "esbuild": "^0.25.10"
+    "esbuild": "^0.25.10",
+    "jsqr": "^1.4.0"
   }
 }

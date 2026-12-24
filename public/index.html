@@ -32,6 +32,7 @@
       <a href="#recent" data-i18n="navLinks"></a>
       <a href="/html.html" data-i18n="navHtml"></a>
       <a class="nav-keep" href="/text" data-i18n="navText"></a>
+      <a class="nav-keep" href="/receive.html" data-i18n="navReceive"></a>
       <button class="btn btn-ghost install-btn" id="install" type="button" hidden data-i18n="installApp"></button>
       <button class="btn btn-ghost lang-toggle" type="button"></button>
     </nav>
@@ -123,6 +124,16 @@
             <h2 data-i18n="linkReady"></h2>
             <p id="result-name" dir="auto"></p>
           </div>
+        </div>
+
+        <!-- Two QR codes: one to download, and one that sends the file to another screen -->
+        <div class="chips qr-choice" role="group" data-i18n-attr="aria-label:qrChoice">
+          <button class="chip" id="qr-download" type="button" aria-pressed="true" data-i18n="qrDownload"></button>
+          <button class="chip" id="qr-send" type="button" aria-pressed="false" data-i18n="qrSend"></button>
+        </div>
+        <div class="notice send-note" id="send-note" hidden>
+          <span data-i18n="sendNote"></span>
+          <a id="send-here" data-i18n="sendFromHere"></a>
         </div>
 
         <div class="share-grid">

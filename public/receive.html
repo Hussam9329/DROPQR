@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Receive a file — DropQR</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.svg" alt="" width="34" height="34">
+      DropQR
+    </a>
+    <button class="btn btn-ghost lang-toggle" type="button"></button>
+  </header>
+
+  <main>
+    <section class="card dl received" id="received" aria-live="polite" hidden>
+      <h1 data-i18n="receivedTitle"></h1>
+      <p class="sub" data-i18n="receivedAuto"></p>
+      <div class="dl-files" id="received-list"></div>
+      <p class="notice warn" id="risky" hidden></p>
+    </section>
+
+    <section class="card dl">
+      <h1 data-i18n="receiveTitle"></h1>
+      <p class="sub" data-i18n="receiveText"></p>
+      <div class="qr receive-qr" id="qr"></div>
+      <p class="receive-label" data-i18n="receiveCode"></p>
+      <p class="receive-code" id="code" dir="ltr">—</p>
+      <p class="receive-status" id="status" role="status"></p>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="footerHome"></span>
+    <nav class="legal"><a href="/terms.html" data-i18n="terms"></a> · <a href="/privacy.html" data-i18n="privacy"></a><span class="abuse-email"></span></nav>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/i18n.js"></script>
+  <script src="/common.js"></script>
+  <script src="/presence.js"></script>
+  <script src="/receive.js"></script>
+</body>
+</html>

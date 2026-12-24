@@ -7,10 +7,6 @@ let password = ''; // kept only in this page, for protected files
 let links = null;
 let timer = null;
 
-// File types that can run programs when opened.
-const RISKY = new Set(['exe', 'msi', 'bat', 'cmd', 'com', 'scr', 'pif', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'ps1',
-  'hta', 'jar', 'apk', 'xapk', 'lnk', 'reg', 'dll', 'iso', 'img', 'dmg', 'pkg', 'app', 'sh', 'html', 'htm', 'svg', 'xlsm', 'docm']);
-
 function showGone(titleKey, textKey) {
   clearInterval(timer);
   document.title = `${t(titleKey)} — DropQR`;
@@ -186,18 +182,6 @@ async function getLinks() {
   return links.urls;
 }
 
-// Saves a file without leaving the page; several files go one after another,
-// because browsers ignore downloads started all at the same moment.
-function save(url, i) {
-  setTimeout(() => {
-    const frame = document.createElement('iframe');
-    frame.hidden = true;
-    frame.src = url;
-    document.body.appendChild(frame);
-    setTimeout(() => frame.remove(), 60 * 1000);
-  }, i * 900);
-}
-
 // One click = one request: the button stays disabled while it runs, so a
 // double tap can't use up two downloads.
 async function download(idxs, btn) {
@@ -210,8 +194,7 @@ async function download(idxs, btn) {
     const urls = await getLinks();
     if (!urls) return;
     const chosen = urls.filter((u) => idxs.includes(u.idx));
-    if (chosen.length === 1) location.href = chosen[0].url; // saved as a file; this page stays open
-    else chosen.forEach((u, i) => save(u.url, i));
+    saveAll(chosen);
     $('#saved-hint').hidden = false;
     toast(t('downloadStarted'));
   } catch (err) {

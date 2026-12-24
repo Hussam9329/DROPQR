@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Send to another device — DropQR</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.svg" alt="" width="34" height="34">
+      DropQR
+    </a>
+    <button class="btn btn-ghost lang-toggle" type="button"></button>
+  </header>
+
+  <main>
+    <section class="card dl" id="box">
+      <div id="loading">
+        <div class="skeleton" style="width:60%"></div>
+        <div class="skeleton" style="width:40%"></div>
+      </div>
+
+      <div id="locked" hidden>
+        <h1 data-i18n="protectedTitle"></h1>
+        <p class="sub" data-i18n="sendPasswordText"></p>
+        <form class="unlock" id="unlock-form">
+          <input type="password" id="pw" required autocomplete="off" data-i18n-attr="placeholder:passwordLabel,aria-label:passwordLabel">
+          <button class="btn btn-primary" type="submit" data-i18n="sendContinue"></button>
+        </form>
+      </div>
+
+      <div id="scan" hidden>
+        <h1 data-i18n="sendTitle"></h1>
+        <p class="sub" data-i18n="sendText"></p>
+        <p class="send-file"><b class="fname" id="file-name" dir="auto"></b> <span id="file-size"></span></p>
+        <div class="camera" id="camera"><video id="video" playsinline muted></video></div>
+        <p class="receive-status" id="status" role="status"></p>
+        <button class="btn btn-ghost" id="camera-start" type="button" data-i18n="cameraStart" hidden></button>
+        <form class="send-code" id="code-form">
+          <label for="code" data-i18n="codeLabel"></label>
+          <div class="link-box">
+            <input id="code" dir="ltr" maxlength="12" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2-QX9P">
+            <button class="btn btn-ghost" id="code-send" type="submit" data-i18n="sendBtn"></button>
+          </div>
+        </form>
+      </div>
+
+      <div id="message" hidden>
+        <div class="check" id="message-check" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></div>
+        <h1 id="message-title"></h1>
+        <p class="sub" id="message-text"></p>
+        <button class="btn btn-primary" id="again" type="button" data-i18n="sendAgain" hidden></button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="footerHome"></span>
+    <nav class="legal"><a href="/terms.html" data-i18n="terms"></a> · <a href="/privacy.html" data-i18n="privacy"></a><span class="abuse-email"></span></nav>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/vendor/jsqr.js"></script>
+  <script src="/i18n.js"></script>
+  <script src="/common.js"></script>
+  <script src="/send.js"></script>
+</body>
+</html>

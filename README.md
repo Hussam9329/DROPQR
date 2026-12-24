@@ -32,6 +32,16 @@ Write a text (up to 10,000 characters), give it a password and a lifetime (5 min
 The browser encrypts the text (`public/text.js`: PBKDF2-SHA-256, then AES-256-GCM). The server stores only the ciphertext and a scrypt hash of a verifier derived from the password, so it can't read a text, and a forgotten password can't be recovered.
 With "delete after opening", the right password starts a 60-second window at most, and the browser ends it with `POST /api/texts/:code/burn` once it has the text. Ten wrong passwords delete the text. Expired texts are refused at once and removed by the next cleanup.
 
+## Send to a receiving screen (`/receive.html`)
+
+Gets a file that is already on DropQR onto another computer without typing or signing in there.
+
+1. The receiving computer opens **Receive** and shows a QR + short code (`POST /api/receives`, table `receives`). The code changes every 3 minutes, works for 5, and takes one file.
+2. After an upload, the result card has a second QR, **Send to another device**. It opens `/send.html?f=<id>` on the phone, which scans the receiving QR with the camera (`public/vendor/jsqr.js`) and calls `POST /api/files/:id/send`. A protected file asks for its password on the phone.
+3. The receiving page asks `POST /api/receives/poll` every 3 seconds (paused while nobody is there, see `presence.js`), then `POST /api/receives/:id/claim` uses one download and the file saves by itself. Claiming again within 15 minutes is the same download.
+
+The screen's token never leaves it, so whoever scans its QR can send a file but can't pick one up.
+
 ## Your recent links
 
 The HTML and secret text pages list what this browser made (`public/recent-links.js`, saved in local storage, up to 20 each), with open, copy, QR and delete. Each row is checked with `GET /api/html/:id` or `GET /api/texts/:code`, which never uses up a text, and leaves the list once it expired or was deleted.
@@ -49,7 +59,7 @@ npm run dev
 
 Open http://localhost:3000. Local runs use the same Neon database and Blob store as production.
 
-If you change `client/blob-upload.js` or upgrade `@vercel/blob`, rebuild the browser bundle:
+If you change anything in `client/` or upgrade `@vercel/blob` or `jsqr`, rebuild the browser bundles:
 
 ```bash
 npm run bundle
