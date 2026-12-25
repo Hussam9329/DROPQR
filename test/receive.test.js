@@ -133,6 +133,45 @@ test('deleting a file frees the screen, and cleanup removes old codes', async ()
   assert.equal((await pg.query('SELECT count(*)::int AS n FROM receives')).rows[0].n, 0);
 });
 
+const linkScreen = async () => (await call('POST', '/api/receives', { kind: 'link' })).body;
+const sendLink = (s, link) => call('POST', `/api/receives/${s.id}/link`, { link });
+
+test('a link screen gets the pasted link once, then nothing of it is kept', async () => {
+  const s = await linkScreen();
+  assert.equal((await sendLink(s, 'https://example.com/a?b=1#c')).status, 200);
+  assert.deepEqual(await poll(s), { id: s.id, state: 'sent', link: 'https://example.com/a?b=1#c' });
+  assert.equal((await sendLink(s, 'https://other.com')).body.code, 'receiver_not_found');
+  assert.equal((await call('DELETE', `/api/receives/${s.id}`, null, { 'x-receive-token': 'wrong' })).status, 403);
+  assert.equal(await state({ id: s.id, token: 'wrong' }), 'gone');
+  assert.equal((await call('DELETE', `/api/receives/${s.id}`, null, { 'x-receive-token': s.token })).status, 200);
+  assert.equal((await pg.query('SELECT 1 FROM receives WHERE id = $1', [s.id])).rows.length, 0);
+});
+
+test('only web links are taken, however they were pasted', async () => {
+  const good = {
+    ' google.com ': 'https://google.com/',
+    'example.com:8080/x': 'https://example.com:8080/x',
+    'HTTP://Example.com/Path': 'http://example.com/Path',
+    'شوف هذا (https://youtu.be/abc?si=1)، حلو': 'https://youtu.be/abc?si=1',
+    'https://ar.wikipedia.org/wiki/بغداد': 'https://ar.wikipedia.org/wiki/%D8%A8%D8%BA%D8%AF%D8%A7%D8%AF',
+  };
+  for (const [pasted, link] of Object.entries(good)) {
+    const s = await linkScreen();
+    assert.equal((await sendLink(s, pasted)).status, 200, pasted);
+    assert.equal((await poll(s)).link, link);
+  }
+  const s = await linkScreen();
+  for (const bad of ['', 'hello', 'hello world', 'javascript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', 'file:///c:/x', 'ms-settings:x', `https://a.com/${'x'.repeat(4000)}`]) {
+    assert.equal((await sendLink(s, bad)).body.code, 'bad_link', bad.slice(0, 40));
+  }
+  assert.equal(await state(s), 'waiting');
+});
+
+test('a file screen takes no links, and a link screen takes no files', async () => {
+  assert.equal((await sendLink(await screen(), 'https://example.com')).body.code, 'receiver_not_found');
+  assert.equal((await send(await share(), await linkScreen())).body.code, 'receiver_not_found');
+});
+
 test('page scripts parse, and the texts they use exist in both languages', () => {
   const dir = path.join(__dirname, '..', 'public');
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
@@ -140,8 +179,8 @@ test('page scripts parse, and the texts they use exist in both languages', () =>
 
   const start = read('i18n.js').split('// Pages that exist only in English')[0];
   const strings = vm.runInNewContext(`${start}; STRINGS`);
-  const used = [...`${read('receive.js')}${read('send.js')}`.matchAll(/\b(?:t|say|setStatus|showMessage)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]);
-  const inHtml = ['receive.html', 'send.html', 'index.html'].flatMap((f) => [
+  const used = [...`${read('receive.js')}${read('send.js')}${read('send-link.js')}`.matchAll(/\b(?:t|say|setStatus|showMessage)\('(\w+)'(?:, '(\w+)')?/g)].flatMap((m) => [m[1], m[2]]);
+  const inHtml = ['receive.html', 'send.html', 'send-link.html', 'index.html'].flatMap((f) => [
     ...[...read(f).matchAll(/data-i18n="(\w+)"/g)].map((m) => m[1]),
     ...[...read(f).matchAll(/data-i18n-attr="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((p) => p.split(':')[1])),
   ]);

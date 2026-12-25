@@ -23,9 +23,13 @@
   <main>
     <section class="card dl">
       <h1 data-i18n="receiveTitle"></h1>
-      <p class="sub" data-i18n="receiveText"></p>
+      <div class="chips receive-kinds" role="group" data-i18n-attr="aria-label:receiveTitle">
+        <button class="chip" type="button" data-kind="file" data-i18n="receiveFile"></button>
+        <button class="chip" type="button" data-kind="link" data-i18n="receiveLink"></button>
+      </div>
+      <p class="sub" id="how"></p>
       <div class="qr receive-qr" id="qr"></div>
-      <p class="receive-label" data-i18n="receiveCode"></p>
+      <p class="receive-label" id="code-label"></p>
       <p class="receive-code" id="code" dir="ltr">—</p>
       <p class="receive-status" id="status" role="status"></p>
     </section>

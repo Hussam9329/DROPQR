@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Send a link — DropQR</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/logo.svg" alt="" width="34" height="34">
+      DropQR
+    </a>
+    <button class="btn btn-ghost lang-toggle" type="button"></button>
+  </header>
+
+  <main>
+    <section class="card dl">
+      <form id="form">
+        <h1 data-i18n="linkTitle"></h1>
+        <p class="sub" data-i18n="linkText"></p>
+        <div class="send-code" id="code-box" hidden>
+          <label for="code" data-i18n="codeLabel"></label>
+          <div class="link-box"><input id="code" dir="ltr" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2-QX9P"></div>
+        </div>
+        <div class="send-link">
+          <label for="link" data-i18n="linkLabel"></label>
+          <div class="link-box">
+            <input id="link" dir="ltr" inputmode="url" maxlength="4000" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://">
+            <button class="btn btn-ghost" id="paste" type="button" data-i18n="linkPaste" hidden></button>
+          </div>
+        </div>
+        <p class="error" id="error" role="alert"></p>
+        <button class="btn btn-primary" id="submit" type="submit" data-i18n="linkOpen"></button>
+      </form>
+
+      <div id="done" role="status" hidden>
+        <div class="check"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg></div>
+        <h1 data-i18n="sentTitle"></h1>
+        <p class="sub" data-i18n="linkSentText"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span data-i18n="footerHome"></span>
+    <nav class="legal"><a href="/terms.html" data-i18n="terms"></a> · <a href="/privacy.html" data-i18n="privacy"></a><span class="abuse-email"></span></nav>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/i18n.js"></script>
+  <script src="/common.js"></script>
+  <script src="/send-link.js"></script>
+</body>
+</html>

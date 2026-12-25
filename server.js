@@ -94,6 +94,9 @@ const RECEIVE_ROTATE_MS = 3 * 60 * 1000;
 const RECEIVE_TTL_SECONDS = 5 * 60;
 // Once a link is sent, the receiving screen has this long to open it.
 const RECEIVE_PICKUP_SECONDS = 15 * 60;
+// The phone page each kind of receiving QR opens.
+const RECEIVE_PAGES = { file: '/send.html', link: '/send-link.html' };
+const LINK_MAX_LENGTH = 4000;
 
 // ---------- Database (Neon) ----------
 const sql = neon(process.env.DATABASE_URL);
@@ -186,6 +189,9 @@ function ensureSchema() {
       file_id     TEXT REFERENCES files (id) ON DELETE CASCADE,
       expires_at  TIMESTAMPTZ NOT NULL
     )`);
+    // What the screen waits for ('file' or 'link'), and the link once it is sent.
+    await query("ALTER TABLE receives ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'file'");
+    await query('ALTER TABLE receives ADD COLUMN IF NOT EXISTS link TEXT');
   })().catch((err) => { schemaReady = null; throw err; });
   return schemaReady;
 }
@@ -995,20 +1001,23 @@ app.get('/t/:id', (req, res) => {
 });
 
 // ---------- Send to a receiving screen ----------
+// A screen waits either for a file that is already on DropQR, or for any web link.
+//
 // The receiving screen shows a QR (POST /api/receives) and asks every few
 // seconds whether a link came. A phone that opened a file's "send" QR scans it,
 // and the screen opens that file's normal download page. Only the link moves:
 // sending uses no download, and the person at the screen decides to download or not.
 app.post('/api/receives', receiveLimiter, h(async (req, res) => {
+  const kind = req.body?.kind === 'link' ? 'link' : 'file';
   const token = newToken();
   let row;
   for (let tries = 0; !row && tries < 5; tries++) {
-    [row] = await query(`INSERT INTO receives (id, token, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))
-      ON CONFLICT (id) DO NOTHING RETURNING id`, [newTextCode(), token, RECEIVE_TTL_SECONDS]);
+    [row] = await query(`INSERT INTO receives (id, token, expires_at, kind) VALUES ($1, $2, now() + make_interval(secs => $3), $4)
+      ON CONFLICT (id) DO NOTHING RETURNING id`, [newTextCode(), token, RECEIVE_TTL_SECONDS, kind]);
   }
   if (!row) throw new Error('could not reserve a receive code');
   cleanupSoon();
-  const qrSvg = await QRCode.toString(`${baseUrlFor(req)}/send.html?to=${row.id}`,
+  const qrSvg = await QRCode.toString(`${baseUrlFor(req)}${RECEIVE_PAGES[kind]}?to=${row.id}`,
     { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#0b1020', light: '#ffffff' } });
   res.status(201).json({ id: row.id, token, qrSvg, rotateMs: RECEIVE_ROTATE_MS });
 }));
@@ -1017,23 +1026,57 @@ app.post('/api/receives', receiveLimiter, h(async (req, res) => {
 app.post('/api/receives/poll', receivePollLimiter, h(async (req, res) => {
   const asked = (Array.isArray(req.body?.sessions) ? req.body.sessions : []).slice(0, 2)
     .map((s) => ({ id: String(s?.id || ''), token: String(s?.token || '') }));
-  const rows = await query('SELECT id, token, file_id FROM receives WHERE id = ANY($1) AND expires_at > now()', [asked.map((s) => s.id)]);
+  const rows = await query('SELECT id, token, file_id, link FROM receives WHERE id = ANY($1) AND expires_at > now()', [asked.map((s) => s.id)]);
   res.json({
     sessions: asked.map(({ id, token }) => {
       const row = rows.find((r) => r.id === id && sameSecret(token, r.token));
       if (!row) return { id, state: 'gone' };
+      if (row.link) return { id, state: 'sent', link: row.link };
       return row.file_id ? { id, state: 'sent', fileId: row.file_id } : { id, state: 'waiting' };
     }),
   });
 }));
 
-// The phone's side. Body: { to }. Each code takes one link. A protected file
+// The screen has what was sent, so nothing about it needs to stay here.
+app.delete('/api/receives/:id', receivePollLimiter, h(async (req, res) => {
+  const [row] = await query('SELECT id, token FROM receives WHERE id = $1', [req.params.id]);
+  if (row && !sameSecret(req.get('x-receive-token') || '', row.token)) return fail(res, 403, 'not_allowed', 'Not allowed.');
+  if (row) await query('DELETE FROM receives WHERE id = $1', [row.id]);
+  res.json({ ok: true });
+}));
+
+// The web address in what someone pasted: a link, a bare "example.com", or a
+// shared message with a link in it. Only http and https, so nothing can run on the screen.
+function webLink(pasted) {
+  const text = String(pasted || '').trim();
+  if (!text || text.length > LINK_MAX_LENGTH) return null;
+  let link = text;
+  if (/\s/.test(text)) link = /https?:\/\/\S+/i.exec(text)?.[0].replace(/[.,;:!?،؛؟)\]"'»]+$/, '') || '';
+  else if (!/^[a-z][a-z0-9+.-]*:/i.test(text) || /^[^/:]+\.[^/:]+:\d+(\/|$)/.test(text)) link = `https://${text}`;
+  try {
+    const url = new URL(link);
+    return ['http:', 'https:'].includes(url.protocol) && /\.|^localhost$/.test(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+
+// The phone's side for a link. Body: { link }. Each code takes one.
+app.post('/api/receives/:id/link', sendLimiter, h(async (req, res) => {
+  const link = webLink(req.body?.link);
+  if (!link) return fail(res, 400, 'bad_link', 'This is not a web link.');
+  const [sent] = await query(`UPDATE receives SET link = $2, expires_at = now() + make_interval(secs => $3)
+    WHERE id = $1 AND kind = 'link' AND link IS NULL AND expires_at > now() RETURNING id`,
+  [textCode(req.params.id), link, RECEIVE_PICKUP_SECONDS]);
+  if (!sent) return fail(res, 404, 'receiver_not_found', 'That code has expired or was already used. Scan the new one on the receiving screen.');
+  res.json({ ok: true });
+}));
+
+// The phone's side for a file. Body: { to }. Each code takes one link. A protected file
 // asks for its password on the receiving screen, as on any download page.
 app.post('/api/files/:id/send', sendLimiter, h(async (req, res) => {
   const file = await activeFile(req, res);
   if (!file) return;
   const [sent] = await query(`UPDATE receives SET file_id = $2, expires_at = now() + make_interval(secs => $3)
-    WHERE id = $1 AND file_id IS NULL AND expires_at > now() RETURNING id`,
+    WHERE id = $1 AND kind = 'file' AND file_id IS NULL AND expires_at > now() RETURNING id`,
   [textCode(req.body?.to), file.id, RECEIVE_PICKUP_SECONDS]);
   if (!sent) return fail(res, 404, 'receiver_not_found', 'That code has expired or was already used. Scan the new one on the receiving screen.');
   res.json({ ok: true });

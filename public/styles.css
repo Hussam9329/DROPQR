@@ -358,7 +358,8 @@ footer .legal { margin-top: 6px; }
 .send-file span { color: var(--muted); }
 .camera { aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #0b1020; }
 .camera video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.send-code { margin-top: 18px; text-align: start; }
-.send-code label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+.receive-kinds { justify-content: center; margin: 14px 0 16px; }
+.send-code, .send-link { margin-top: 18px; text-align: start; }
+.send-code label, .send-link label { display: block; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
 .send-code input { text-transform: uppercase; }
 .dl .check { margin: 4px auto 16px; }

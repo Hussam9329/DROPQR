@@ -40,6 +40,8 @@ Opens a file's download page on another computer without typing a link or signin
 2. After an upload, the result card has a second QR, **Send to another device**. It opens `/send.html?f=<id>` on the phone, which scans the receiving QR with the camera (`public/vendor/jsqr.js`) and calls `POST /api/files/:id/send`.
 3. The receiving page asks `POST /api/receives/poll` every 3 seconds (paused while nobody is there, see `presence.js`) and opens `/f/<id>` when a link arrives. Sending uses no download, and a protected file asks for its password there as usual.
 
+**Receive a link** is the second choice on the same page: its QR opens `/send-link.html?to=<code>`, where any `http(s)` link is pasted and sent with `POST /api/receives/:id/link`, and the screen opens it at once. The link is stored as it is (not encrypted) until the screen has it, then deleted (`DELETE /api/receives/:id`, or the next cleanup after 15 minutes).
+
 The screen's token never leaves it, so whoever scans its QR can send a link but can't see what was sent.
 
 ## Your recent links
